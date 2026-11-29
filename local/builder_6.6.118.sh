@@ -336,7 +336,7 @@ fi
 if [[ "$APPLY_DROIDSPACES" == [sSeE] ]]; then
   echo ">>> 正在添加 Droidspaces 容器支持..."
   COMMON_DIR="$WORKDIR/kernel_workspace/common"
-  KABI_LIMITS_PATCH="$REPO_ROOT/droidspaces_patch/fix_cgroup_limits_kabi_6.6.89.patch"
+  KABI_LIMITS_PATCH="$REPO_ROOT/droidspaces_patch/fix_cgroup_limits_kabi_6.6.118.patch"
   if [[ ! -s "$KABI_LIMITS_PATCH" ]]; then
     echo "错误：缺少本地 CPU/PID KABI 补丁，停止构建。" >&2
     exit 1
