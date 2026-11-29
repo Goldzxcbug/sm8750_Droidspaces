@@ -3,6 +3,7 @@ set -e
 
 # ===== 获取脚本目录 =====
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$SCRIPT_DIR"
 
 # ===== 设置自定义参数 =====
@@ -324,6 +325,7 @@ if [[ "$APPLY_DROIDSPACES" == [sSeE] ]]; then
   # 修补 oplus_bsp_midas 行为，避免开机崩溃
   wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/droidspaces_patch/fix_oplus_bsp_midas.patch
   patch -p1 -F 3 < fix_oplus_bsp_midas.patch || true
+  patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/midas_sched_assist_2in1_fix_6.6.patch" || true
   # 应用 NTSync 补丁
   wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/droidspaces_patch/ntsync_base.patch
   wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/droidspaces_patch/ntsync_compat_android15-6.6.patch
