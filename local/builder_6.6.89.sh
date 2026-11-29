@@ -360,7 +360,6 @@ if [[ "$APPLY_DROIDSPACES" == [sSeE] ]]; then
       -e CFS_BANDWIDTH -e CGROUP_PIDS
     # 其余容器与 NTSync 补丁和 GitHub Actions 使用同一份仓库文件。
     patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/fix_sysvipc_kabi_6_7_8.patch" || true
-    patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/fix_oplus_bsp_midas.patch" || true
     patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/midas_sched_assist_2in1_fix_6.6.patch" || true
     patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/ntsync_base.patch" || true
     patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/ntsync_compat_android15-6.6.patch" || true

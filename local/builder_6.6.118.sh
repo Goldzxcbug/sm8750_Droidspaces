@@ -10,14 +10,14 @@ cd "$SCRIPT_DIR"
 echo "===== 欧加真SM8750通用6.6.118 A15 OKI内核本地编译脚本 By Coolapk@cctv18 ====="
 echo ">>> 读取用户配置..."
 MANIFEST=${MANIFEST:-oppo+oplus+realme}
-read -p "请输入自定义内核后缀（默认：android15-8-g29d86c5fc9dd-abogki428889875-4k）: " CUSTOM_SUFFIX
-CUSTOM_SUFFIX=${CUSTOM_SUFFIX:-android15-8-g29d86c5fc9dd-abogki428889875-4k}
-read -p "是否启用susfs？(y/n，默认：y): " APPLY_SUSFS
-APPLY_SUSFS=${APPLY_SUSFS:-y}
+read -p "请输入自定义内核后缀（默认：Gold_bug_macos）: " CUSTOM_SUFFIX
+CUSTOM_SUFFIX=${CUSTOM_SUFFIX:-Gold_bug_macos}
+read -p "是否启用susfs？(y/n，默认：n): " APPLY_SUSFS
+APPLY_SUSFS=${APPLY_SUSFS:-n}
 read -p "是否启用 KPM？(y-启用 KpatchNext独立kpm实现, n-关闭kpm，默认：n): " USE_PATCH_LINUX
 USE_PATCH_LINUX=${USE_PATCH_LINUX:-n}
-read -p "KSU分支版本(r=BakaSU, y=SukiSU Ultra, n=KernelSU Next, k=KSU, l=lkm模式(无内置KSU), 默认：r): " KSU_BRANCH
-KSU_BRANCH=${KSU_BRANCH:-r}
+read -p "KSU分支版本(r=BakaSU, y=SukiSU Ultra, n=KernelSU Next, k=KSU, l=lkm模式(无内置KSU), 默认：l): " KSU_BRANCH
+KSU_BRANCH=${KSU_BRANCH:-l}
 read -p "是否应用 lz4 1.10.0 & zstd 1.5.7 补丁？(y/n，默认：y): " APPLY_LZ4
 APPLY_LZ4=${APPLY_LZ4:-y}
 read -p "是否应用 lz4kd 补丁？(y/n，默认：n): " APPLY_LZ4KD
@@ -26,14 +26,14 @@ read -p "是否启用网络功能增强优化配置？(y/n，默认：y): " APPL
 APPLY_BETTERNET=${APPLY_BETTERNET:-y}
 read -p "是否添加 BBR 等一系列拥塞控制算法？(y添加/n禁用/d默认，默认：n): " APPLY_BBR
 APPLY_BBR=${APPLY_BBR:-n}
-read -p "是否添加 Droidspaces 容器支持？(n禁用/s标准/e扩展，默认：n): " APPLY_DROIDSPACES
-APPLY_DROIDSPACES=${APPLY_DROIDSPACES:-n}
+read -p "是否添加 Droidspaces 容器支持？(n禁用/s标准/e扩展，默认：s): " APPLY_DROIDSPACES
+APPLY_DROIDSPACES=${APPLY_DROIDSPACES:-s}
 read -p "是否启用ADIOS调度器？(y/n，默认：y): " APPLY_ADIOS
 APPLY_ADIOS=${APPLY_ADIOS:-y}
 read -p "是否启用Re-Kernel？(y/n，默认：n): " APPLY_REKERNEL
 APPLY_REKERNEL=${APPLY_REKERNEL:-n}
-read -p "是否启用内核级基带保护？(y/n，默认：y): " APPLY_BBG
-APPLY_BBG=${APPLY_BBG:-y}
+read -p "是否启用内核级基带保护？(y/n，默认：n): " APPLY_BBG
+APPLY_BBG=${APPLY_BBG:-n}
 
 if [[ "$KSU_BRANCH" == "y" || "$KSU_BRANCH" == "Y" ]]; then
   KSU_TYPE="SukiSU Ultra"
@@ -80,20 +80,51 @@ SU() {
     fi
 }
 
-SU apt-mark hold firefox && apt-mark hold libc-bin && apt-mark hold man-db
-SU rm -rf /var/lib/man-db/auto-update
-SU apt-get update
-SU apt-get install --no-install-recommends -y curl bison flex clang binutils dwarves git lld pahole zip perl make gcc python3 python-is-python3 bc libssl-dev libelf-dev cpio xz-utils tar unzip
-SU rm -rf ./llvm.sh && wget https://apt.llvm.org/llvm.sh && chmod +x llvm.sh
-SU ./llvm.sh 18 all
+install_build_dependencies() {
+  if command -v pacman >/dev/null 2>&1; then
+    local pacman_packages=(
+      aarch64-linux-gnu-gcc aria2 bc base-devel cpio curl git libelf openssl openssl-3
+      perl python tar unzip wget xz zip
+    )
+    if ! command -v pahole >/dev/null 2>&1; then
+      pacman_packages+=(pahole)
+    fi
+    SU pacman -S --needed --noconfirm "${pacman_packages[@]}"
+  elif command -v apt-get >/dev/null 2>&1; then
+    SU apt-get update
+    SU apt-get install --no-install-recommends -y \
+      aria2 bc binutils-aarch64-linux-gnu bison build-essential cpio curl dwarves flex \
+      gcc-aarch64-linux-gnu git libelf-dev libssl-dev make perl python3 \
+      python-is-python3 tar unzip wget xz-utils zip
+  else
+    echo "错误：仅支持 pacman 或 apt-get 安装依赖；请先手动安装构建依赖。" >&2
+    exit 1
+  fi
+}
+
+install_build_dependencies
 
 # ===== 初始化仓库 =====
 echo ">>> 初始化仓库..."
 rm -rf kernel_workspace
 mkdir kernel_workspace
 cd kernel_workspace
-git clone --depth=1 https://github.com/cctv18/android_kernel_common_oneplus_sm8750 -b oneplus/sm8750_v_16.0.0_oneplus_13_6.6.118 common
+git clone --depth=1 https://github.com/cctv18/android_kernel_common_oneplus_sm8750 -b oneplus/sm8750_b_16.0.0_oneplus_13_6.6.118 common
 echo ">>> 初始化仓库完成"
+
+# 此指针只用于计算路径长度，显式 const 以兼容本地 Clang/libc 头文件。
+sed -i '/^[[:space:]]*char \*next_path;$/s/char \*/const char */' \
+  common/tools/lib/bpf/libbpf.c
+
+# ===== 下载与 GitHub Actions 相同的固定 Clang 18 工具链 =====
+echo ">>> 下载 llvm-Clang 18 工具链及构建工具..."
+mkdir -p clang18
+aria2c -s16 -x16 -k1M https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928/clang-r510928.zip -o clang.zip
+unzip -q clang.zip -d clang18
+rm -f clang.zip
+aria2c -s16 -x16 -k1M https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928/build-tools.zip -o build-tools.zip
+unzip -q build-tools.zip
+rm -f build-tools.zip
 
 # ===== 清除 abi 文件、去除 -dirty 后缀 =====
 echo ">>> 正在清除 ABI 文件及去除 dirty 后缀..."
@@ -129,7 +160,7 @@ elif [[ "$KSU_BRANCH" == "n" || "$KSU_BRANCH" == "N" ]]; then
   sed -i "s/KSU_VERSION_TAG_FALLBACK := v0.0.1/KSU_VERSION_TAG_FALLBACK := $KSU_GIT_TAG/g" kernel/Kbuild
   #为KernelSU Next添加WildKSU管理器支持
   cd ../common/drivers/kernelsu
-  wget https://github.com/cctv18/oppo_oplus_realme_sm8650/raw/refs/heads/main/other_patch/apk_sign.patch
+  cp "$REPO_ROOT/other_patch/apk_sign.patch" ./
   patch -p2 -N -F 3 < apk_sign.patch || true
 elif [[ "$KSU_BRANCH" == "k" || "$KSU_BRANCH" == "K" ]]; then
   echo "正在配置原版 KernelSU (tiann/KernelSU)..."
@@ -144,10 +175,10 @@ fi
 # ===== 克隆补丁仓库&应用 SUSFS 补丁 =====
 cd "$WORKDIR/kernel_workspace"
 echo ">>> 应用 SUSFS&hook 补丁..."
-if [[ "$APPLY_SUSFS" == [yY] ]]; then
+if [[ "$APPLY_SUSFS" == [yY] && "$KSU_BRANCH" != [lL] ]]; then
   echo ">>> 克隆补丁仓库..."
   git clone --depth=1 https://github.com/cctv18/susfs4oki.git susfs4ksu -b oki-android15-6.6
-  wget https://github.com/cctv18/oppo_oplus_realme_sm8650/raw/refs/heads/main/other_patch/69_hide_stuff.patch -O ./common/69_hide_stuff.patch
+  cp "$REPO_ROOT/other_patch/69_hide_stuff.patch" ./common/
   cp ./susfs4ksu/kernel_patches/50_add_susfs_in_gki-android15-6.6.patch ./common/
   cp ./susfs4ksu/kernel_patches/fs/* ./common/fs/
   cp ./susfs4ksu/kernel_patches/include/linux/* ./common/include/linux/
@@ -155,7 +186,7 @@ if [[ "$APPLY_SUSFS" == [yY] ]]; then
   patch -p1 -F 3 < 50_add_susfs_in_gki-android15-6.6.patch || true
   patch -p1 -F 3 < 69_hide_stuff.patch || true
 else
-  echo ">>> 未开启susfs，跳过susfs补丁配置..."
+  echo ">>> 已关闭susfs或选择无内置KSU，跳过susfs补丁配置..."
 fi
 cd "$WORKDIR/kernel_workspace"
 if [[ "$KSU_BRANCH" == [kK] && "$APPLY_SUSFS" == [yY] ]]; then
@@ -168,10 +199,9 @@ cd "$WORKDIR/kernel_workspace"
 # ===== 应用 LZ4 & ZSTD 补丁 =====
 if [[ "$APPLY_LZ4" == "y" || "$APPLY_LZ4" == "Y" ]]; then
   echo ">>> 正在添加lz4 1.10.0 & zstd 1.5.7补丁..."
-  git clone --depth=1 https://github.com/cctv18/oppo_oplus_realme_sm8750.git
-  cp ./oppo_oplus_realme_sm8750/zram_patch/001-lz4.patch ./common/
-  cp ./oppo_oplus_realme_sm8750/zram_patch/lz4armv8.S ./common/lib
-  cp ./oppo_oplus_realme_sm8750/zram_patch/002-zstd.patch ./common/
+  cp "$REPO_ROOT/zram_patch/001-lz4.patch" ./common/
+  cp "$REPO_ROOT/zram_patch/lz4armv8.S" ./common/lib
+  cp "$REPO_ROOT/zram_patch/002-zstd.patch" ./common/
   cd "$WORKDIR/kernel_workspace/common"
   git apply -p1 < 001-lz4.patch || true
   patch -p1 -F 3 < 002-zstd.patch || true
@@ -235,7 +265,7 @@ echo "CONFIG_HEADERS_INSTALL=n" >> "$DEFCONFIG_FILE"
 
 # 应用 CVE_2026_43499 修复补丁
 cd common
-wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/other_patch/cve-2026-43499-rtmutex-6.6.patch
+cp "$REPO_ROOT/other_patch/cve-2026-43499-rtmutex-6.6.patch" ./
 patch -p1 -F 3 < cve-2026-43499-rtmutex-6.6.patch
 cd ..
 
@@ -254,7 +284,7 @@ fi
 # ===== 启用网络功能增强优化配置 =====
 if [[ "$APPLY_BETTERNET" == "y" || "$APPLY_BETTERNET" == "Y" ]]; then
   echo ">>> 正在启用网络功能增强优化配置..."
-  echo "CONFIG_BPF_STREAM_PARSER=y" >> "$DEFCONFIG_FILE"
+  # CONFIG_BPF_STREAM_PARSER 会破坏 CRC，保持与 GitHub Actions 一致，不启用。
   echo "CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y" >> "$DEFCONFIG_FILE"
   echo "CONFIG_NETFILTER_XT_SET=y" >> "$DEFCONFIG_FILE"
   echo "CONFIG_IP_SET=y" >> "$DEFCONFIG_FILE"
@@ -279,7 +309,7 @@ if [[ "$APPLY_BETTERNET" == "y" || "$APPLY_BETTERNET" == "Y" ]]; then
   echo "CONFIG_IP6_NF_TARGET_MASQUERADE=y" >> "$DEFCONFIG_FILE"
   #由于部分机型的vintf兼容性检测规则，在开启CONFIG_IP6_NF_NAT后开机会出现"您的设备内部出现了问题。请联系您的设备制造商了解详情。"的提示，故添加一个配置修复补丁，在编译内核时隐藏CONFIG_IP6_NF_NAT=y但不影响对应功能编译
   cd common
-  wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/other_patch/config.patch
+  cp "$REPO_ROOT/other_patch/config.patch" ./
   patch -p1 -F 3 < config.patch || true
   cd ..
 fi
@@ -305,7 +335,37 @@ fi
 # ===== 启用 Droidspaces 容器支持 =====
 if [[ "$APPLY_DROIDSPACES" == [sSeE] ]]; then
   echo ">>> 正在添加 Droidspaces 容器支持..."
-  # 开启 Droidspaces 容器所需内核支持
+  COMMON_DIR="$WORKDIR/kernel_workspace/common"
+  KABI_LIMITS_PATCH="$REPO_ROOT/droidspaces_patch/fix_cgroup_limits_kabi_6.6.89.patch"
+  if [[ ! -s "$KABI_LIMITS_PATCH" ]]; then
+    echo "错误：缺少本地 CPU/PID KABI 补丁，停止构建。" >&2
+    exit 1
+  fi
+  KABI_SOURCE_VERSION="$(awk '
+    $1 == "VERSION" { major = $3 }
+    $1 == "PATCHLEVEL" { minor = $3 }
+    $1 == "SUBLEVEL" { patch = $3 }
+    END { print major "." minor "." patch }
+  ' "$COMMON_DIR/Makefile")"
+  if [[ "$KABI_SOURCE_VERSION" != "6.6.118" ]]; then
+    echo "错误：CPU/PID KABI 补丁要求 6.6.118，当前为 $KABI_SOURCE_VERSION。" >&2
+    exit 1
+  fi
+
+  (
+    cd "$COMMON_DIR"
+    patch -p1 --batch --forward --fuzz=0 --dry-run < "$KABI_LIMITS_PATCH"
+    patch -p1 --batch --forward --fuzz=0 --no-backup-if-mismatch < "$KABI_LIMITS_PATCH"
+    ./scripts/config --file ./arch/arm64/configs/gki_defconfig \
+      -e CFS_BANDWIDTH -e CGROUP_PIDS
+    # 其余容器与 NTSync 补丁和 GitHub Actions 使用同一份仓库文件。
+    patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/fix_sysvipc_kabi_6_7_8.patch" || true
+    patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/midas_sched_assist_2in1_fix_6.6.patch" || true
+    patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/ntsync_base.patch" || true
+    patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/ntsync_compat_android15-6.6.patch" || true
+  )
+
+  # 开启 Droidspaces 容器所需内核支持。
   echo "CONFIG_PID_NS=y" >> "$DEFCONFIG_FILE"
   echo "CONFIG_IPC_NS=y" >> "$DEFCONFIG_FILE"
   echo "CONFIG_USER_NS=y" >> "$DEFCONFIG_FILE"
@@ -316,34 +376,23 @@ if [[ "$APPLY_DROIDSPACES" == [sSeE] ]]; then
   echo "CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y" >> "$DEFCONFIG_FILE"
   echo "CONFIG_NETFILTER_XT_TARGET_LOG=y" >> "$DEFCONFIG_FILE"
   echo "CONFIG_NETFILTER_XT_MATCH_RECENT=y" >> "$DEFCONFIG_FILE"
-  # 开启 NTSync
+  echo "CONFIG_MACVLAN=y" >> "$DEFCONFIG_FILE"
+  # Anland 前台调度及 CPU/PID 限制。
+  echo "CONFIG_UNIX_DIAG=y" >> "$DEFCONFIG_FILE"
+  echo "CONFIG_PROC_CHILDREN=y" >> "$DEFCONFIG_FILE"
+  echo "CONFIG_CFS_BANDWIDTH=y" >> "$DEFCONFIG_FILE"
+  echo "CONFIG_CGROUP_PIDS=y" >> "$DEFCONFIG_FILE"
   echo "CONFIG_NTSYNC=y" >> "$DEFCONFIG_FILE"
-  cd common
-  # 应用 Droidspaces 容器必须补丁
-  wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/droidspaces_patch/fix_sysvipc_kabi_6_7_8.patch
-  patch -p1 -F 3 < fix_sysvipc_kabi_6_7_8.patch || true
-  # 修补 oplus_bsp_midas 行为，避免开机崩溃
-  wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/droidspaces_patch/fix_oplus_bsp_midas.patch
-  patch -p1 -F 3 < fix_oplus_bsp_midas.patch || true
-  patch -p1 -F 3 < "$REPO_ROOT/droidspaces_patch/midas_sched_assist_2in1_fix_6.6.patch" || true
-  # 应用 NTSync 补丁
-  wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/droidspaces_patch/ntsync_base.patch
-  wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/droidspaces_patch/ntsync_compat_android15-6.6.patch
-  patch -p1 -F 3 < ntsync_base.patch || true
-  patch -p1 -F 3 < ntsync_compat_android15-6.6.patch || true
-  cd ..
+
   if [[ "$APPLY_DROIDSPACES" == [eE] ]]; then
-    echo "正在启用容器环境扩展支持..."
-    # 开启虚拟 HCI 设备支持
-    echo "CONFIG_BT_HCIVHCI=y" >> "$DEFCONFIG_FILE"
-    # 开启 systemd-coredump 支持
-    echo "CONFIG_STATIC_USERMODEHELPER=n" >> "$DEFCONFIG_FILE"
-    # 添加 Lindroid EVDI DRM 驱动
-    echo "CONFIG_DRM_LINDROID_EVDI=y" >> "$DEFCONFIG_FILE"
-    cd common
-    wget https://github.com/cctv18/oppo_oplus_realme_sm8750/raw/refs/heads/main/droidspaces_patch/evdi_drm.patch
-    patch -p1 -F 3 < evdi_drm.patch || true
-    cd ..
+    echo "正在启用 Droidspaces 扩展测试支持..."
+    echo "CONFIG_MD=y" >> "$DEFCONFIG_FILE"
+    echo "CONFIG_BLK_DEV_MD=y" >> "$DEFCONFIG_FILE"
+    echo "CONFIG_MD_LINEAR=y" >> "$DEFCONFIG_FILE"
+    echo "CONFIG_MD_RAID0=y" >> "$DEFCONFIG_FILE"
+    echo "CONFIG_MD_RAID1=y" >> "$DEFCONFIG_FILE"
+    echo "CONFIG_MD_RAID10=y" >> "$DEFCONFIG_FILE"
+    echo "CONFIG_MD_RAID456=y" >> "$DEFCONFIG_FILE"
   fi
 fi
 
@@ -377,7 +426,11 @@ sed -i 's/check_defconfig//' ./common/build.config.gki
 # ===== 编译内核 =====
 echo ">>> 开始编译内核..."
 cd common
-make -j$(nproc --all) LLVM=-18 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnuabeihf- CC=clang LD=ld.lld HOSTCC=clang HOSTLD=ld.lld O=out KCFLAGS+=-O2 KCFLAGS+=-Wno-error gki_defconfig all
+export PATH="$WORKDIR/kernel_workspace/clang18/bin:$WORKDIR/kernel_workspace/build-tools/bin:$PATH"
+if [[ -d /usr/lib/openssl-3/pkgconfig ]]; then
+  export PKG_CONFIG_PATH="/usr/lib/openssl-3/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+fi
+make -j$(nproc --all) LLVM=1 ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CC=clang LD=ld.lld HOSTCC=clang HOSTLD=ld.lld O=out KCFLAGS+=-O2 KCFLAGS+=-Wno-error gki_defconfig all
 echo ">>> 内核编译成功！"
 
 # ===== 选择使用 patch_linux (KPM补丁)=====
